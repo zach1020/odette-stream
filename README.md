@@ -4,7 +4,7 @@ Open **Getting Started** in Odette Stream for the setup walkthrough. **Rehearsal
 
 Use the **− / +** rocker beside Odette’s name to change her voice volume in 5% steps, even during a reply. Hold a button for continuous adjustment. Zero mutes her voice. 100% is the original full volume. At 200%, quiet speech gets twice the gain (about +6 dB) and loud peaks are gently limited.
 
-Say **Odette, search the web for capybara habitat**, or type **@Odette search for capybara habitat** in chat. Explicit searches use Bing results and require the local qwen3:4b-instruct model to screen the query and chosen result for PG-13 suitability. Replies include a source.
+Say **Odette, search the web for capybara habitat**, or type **@Odette search for capybara habitat** in chat. Web searches return Bing results with a source. **Studio → PG-13 filter for web searches** is on by default for voice and Twitch. It enables strict search and screens the query and result using the local model. Turning it off uses unfiltered search and can return a sourced result even if the local model is unavailable.
 
 ## Connect OBS
 

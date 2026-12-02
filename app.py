@@ -116,6 +116,8 @@ class Window(QMainWindow):
         self.handsfree = self.check(studio,"Listen for “Odette” or “Hey, Odette”","handsfree",True)
         self.handsfree.toggled.connect(self.listening)
         self.spoken = self.check(studio, "Speak streamer replies", "spoken", True)
+        search_filter = self.check(studio, "PG-13 filter for web searches", "search_pg13", True)
+        search_filter.setToolTip("Applies to voice and chat. When off, unfiltered search results can appear in your channel.")
         self.section(studio,"Production controls")
         grid = QGridLayout()
         for i,(label,cmd) in enumerate([("Soundcheck","soundcheck"),("Save replay","clip that"),("Take a break","take a break"),("Return to stream","I'm back"),("Current scene","what can they see"),("Next question","next question")]):
@@ -225,7 +227,7 @@ class Window(QMainWindow):
         self.hint(guide, "In Rehearsal, type “@Odette what does the streamer do?” to try a text reply. When Twitch is paired, all of Odette’s answers also go to your channel, including spoken replies. In Twitch chat, viewers can tag @Odette or use !ask to queue a question. A separately paired bot uses its own @handle.")
         self.button(guide, "Open Rehearsal", lambda:self.tabs.setCurrentIndex(2))
         self.section(guide, "Look something up")
-        self.hint(guide, "Say “Odette, search for capybara habitat” or type “@Odette search for capybara habitat” in chat. Search requires the local chat model and returns a PG-13 answer with a source.")
+        self.hint(guide, "Say “Odette, search for capybara habitat” or type “@Odette search for capybara habitat” in chat. Web results include a source. Studio lets you turn the PG-13 filter on or off for voice and chat.")
         self.section(guide, "Save a moment")
         self.hint(guide, "Enable Replay Buffer in OBS Settings → Output, then start it in OBS Controls. Say “Odette, clip that” to save a local replay. Open latest replay in Studio reveals the file.")
         guide.addStretch()

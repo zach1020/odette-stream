@@ -139,7 +139,7 @@ class Desk:
 
     def command(self, phrase):
         phrase = re.sub(r"^(?:hey[ ,]+)?(?:odette|oh debt)\b[, .!]*", "", phrase.strip(), flags=re.I)
-        answer = search_reply(phrase)
+        answer = search_reply(phrase, self.cfg.get("search_pg13", True))
         if answer is not None:
             return answer
         with self.lock:
@@ -221,7 +221,7 @@ class Desk:
                 self.persist()
                 return "I'll hold that question for the streamer."
             if message.casefold() == "!odette":
-                commands = [f"@{bot} to talk to me", f"@{bot} search for a PG-13 topic"]
+                commands = [f"@{bot} to talk to me", f"@{bot} search for a topic"]
                 if self.cfg.get("viewer_questions", True):
                     commands.append("!ask followed by a question")
                 if self.cfg.get("viewer_clips"):
@@ -233,7 +233,7 @@ class Desk:
             prompt = (message[:mention.start()] + message[mention.end():]).strip(" ,.!?")
             facts = list(self.session.get("facts", []))
             bio = self.cfg.get("bio", "")
-        answer = search_reply(prompt)
+        answer = search_reply(prompt, self.cfg.get("search_pg13", True))
         return answer if answer is not None else public_answer(prompt, bio, facts)
 
 
