@@ -236,7 +236,7 @@ class Window(QMainWindow):
         guide.addStretch()
         updates = self.page("Updates")
         self.section(updates, "GitHub builds")
-        self.hint(updates, "Push to main to build Odette for Apple Silicon. Download when ready, then choose when to restart.")
+        self.hint(updates, "Check for the latest published Mac release. Download it now and choose when to restart.")
         self.update_status = QLabel()
         self.update_status.setTextFormat(Qt.TextFormat.PlainText)
         self.update_status.setWordWrap(True)
@@ -383,7 +383,7 @@ class Window(QMainWindow):
                 self.update_control.setText("Restart and Update")
                 self.update_status.setText("Verified and ready. Restarting briefly disconnects Odette from chat and the microphone.")
             elif result is None:
-                self.update_status.setText("You’re up to date with main.")
+                self.update_status.setText("You have the latest published release.")
             else:
                 self.release = result
                 self.update_status.setText(f"Build {result.commit[:8]} is ready to download ({result.size / 1_000_000:.0f} MB).")

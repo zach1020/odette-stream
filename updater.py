@@ -70,21 +70,19 @@ def api(endpoint, output=None, allow_missing=False):
 
 def check(bundle):
     current = metadata(bundle).get("OdetteBuildCommit")
-    commit = api("commits/main")["sha"]
-    if not re.fullmatch("[a-f0-9]{40}", commit):
-        raise UpdateError("GitHub returned an unrecognized build identifier.")
-    if commit == current:
-        return None
-    tag = "build-" + commit
-    release = api("releases/tags/" + tag, allow_missing=True)
+    release = api("releases/latest", allow_missing=True)
     if release is None:
-        raise UpdateError(f"No published build for {commit[:8]} yet. Check the build in GitHub Actions and try again.")
-    if release.get("draft") or release["tag_name"] != tag:
-        raise UpdateError("This build has not been published yet.")
+        raise UpdateError("No public Mac release has been published yet.")
+    tag = re.fullmatch(r"build-([0-9a-f]{40})", release.get("tag_name", ""))
+    if not tag or release.get("draft") or release.get("prerelease"):
+        raise UpdateError("GitHub returned an unrecognized public release.")
+    commit = tag.group(1)
     for asset in release["assets"]:
         if asset["name"] == ASSET and asset["state"] == "uploaded" and asset["size"] > 0:
             digest = asset.get("digest") or ""
             if re.fullmatch("sha256:[a-f0-9]{64}", digest):
+                if commit == current:
+                    return None
                 return Release(commit, asset["id"], asset["size"], digest[7:])
     raise UpdateError("The build has no verified Apple Silicon download yet. Try again after publication.")
 

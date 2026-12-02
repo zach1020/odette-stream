@@ -25,19 +25,27 @@ class Updates(TestCase):
             {"CFBundleIdentifier": updater.BUNDLE_ID, "OdetteBuildCommit": commit}))
 
     def test_current_and_unpublished(self):
-        with patch("updater.api", return_value={"sha": OLD}) as api:
+        asset = dict(id=34, size=42, name=updater.ASSET, state="uploaded", digest="sha256:" + "c" * 64)
+        with patch("updater.api", return_value=dict(tag_name="build-" + OLD, assets=[asset])) as api:
             self.assertIsNone(updater.check(self.app))
-            api.assert_called_once_with("commits/main")
-        with patch("updater.api", side_effect=[{"sha": NEW}, None]), self.assertRaisesRegex(updater.UpdateError, "published"):
+            api.assert_called_once_with("releases/latest", allow_missing=True)
+        with patch("updater.api", return_value=None), self.assertRaisesRegex(updater.UpdateError, "published"):
             updater.check(self.app)
+
+    def test_unknown_tags_drafts_and_prereleases_are_rejected(self):
+        for release in (dict(tag_name="v1"), dict(tag_name="build-" + NEW, draft=True),
+                        dict(tag_name="build-" + NEW, prerelease=True)):
+            with self.subTest(release=release), patch("updater.api", return_value=release):
+                with self.assertRaises(updater.UpdateError):
+                    updater.check(self.app)
 
     def test_published_asset_must_have_github_digest(self):
         asset = dict(id=34, size=42, name=updater.ASSET, state="uploaded", digest=None)
         release = dict(tag_name="build-" + NEW, assets=[asset])
-        with patch("updater.api", side_effect=[{"sha": NEW}, release]), self.assertRaises(updater.UpdateError):
+        with patch("updater.api", return_value=release), self.assertRaises(updater.UpdateError):
             updater.check(self.app)
         asset["digest"] = "sha256:" + "c" * 64
-        with patch("updater.api", side_effect=[{"sha": NEW}, release]):
+        with patch("updater.api", return_value=release):
             self.assertEqual(updater.check(self.app), updater.Release(NEW, 34, 42, "c" * 64))
 
     def test_corrupt_or_wrong_bundle_leaves_installed_copy_usable(self):

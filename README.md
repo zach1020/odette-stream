@@ -33,7 +33,7 @@ Say **Remember for tonight, we're building a Game Boy emulator**. Test **@Odette
 
 ## Update the Mac app
 
-Every push to `main` starts **Build Mac update** in GitHub Actions. A successful build publishes the verified Mac ZIP. The updater reads the public release from GitHub without an account or CLI. To install the preview, unzip it and move Odette Stream to your Applications folder. This build uses an ad-hoc signature and has not been notarized by Apple.
+The **Build Mac update** workflow builds pushes to `main` and publishes the verified Mac ZIP on success. Both the website and the in-app updater use the release GitHub marks **Latest**. While a new build is running, both offer the previous published release. To install the preview, unzip it and move Odette Stream to your Applications folder. This build uses an ad-hoc signature and has not been notarized by Apple.
 
 In Odette, open **Updates → Check for Updates**. Choose **Download Update** to stage the verified build while you keep using the app. Choose **Restart and Update** between streams. Odette reopens in place and keeps its Twitch pairing, preferences and session data. If a new push is still building, check back after the workflow finishes.
 
