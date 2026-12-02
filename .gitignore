@@ -1,0 +1,14 @@
+/models/
+/.venv/
+/build/
+/dist/
+/odette-hotkey
+__pycache__/
+*.pyc
+.DS_Store
+.env
+.env.*
+twitch.json
+settings.json
+session.json
+instance.lock

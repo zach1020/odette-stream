@@ -1,0 +1,46 @@
+# Odette Stream · Mac preview
+
+Open **Getting Started** in Odette Stream for the setup walkthrough. **Rehearsal** lets you hear her voice or try a viewer message. Speech recognition and synthesis are bundled for Apple Silicon. Odette listens continuously on the local default microphone while the app is open. Say **Odette** or **Hey, Odette**, then a command, or pause after her name for a follow-up. Only the local microphone enters wake recognition. You can also hold **Control–Option–Space** globally or the **Hold to talk** button in Studio. Allow microphone access when prompted. Desktop sound output follows the Mac's output device. Use headphones and check an OBS test recording before going live.
+
+Use the **− / +** rocker beside Odette’s name to change her voice volume in 5% steps, even during a reply. Hold a button for continuous adjustment. Zero mutes her voice.
+
+Say **Odette, search the web for capybara habitat**, or type **@Odette search for capybara habitat** in chat. Explicit searches use Bing results and require the local qwen3:4b-instruct model to screen the query and chosen result for PG-13 suitability. Replies include a source.
+
+## Connect OBS
+
+Start OBS Studio 28 or newer on this Mac. Under **Tools → WebSocket Server Settings**, enable the server and keep authentication enabled. In Odette, choose **Connections → Find scenes and microphones** and select the break scene and OBS mic. Odette reads the local OBS pairing settings and remembers the selections. Soundcheck reports the current program scene, mute state, a short microphone-level sample and replay readiness.
+
+Say **I need a minute** and **I'm back** to rehearse scene and mute restoration. For **clip that**, enable Replay Buffer under OBS Settings → Output, then start it in OBS Controls. The most recent confirmed local replay can be revealed in Finder from Studio.
+
+## Connect Twitch
+
+A single broadcaster account supports chat and bio replies. You can use Rehearsal without Twitch accounts. For a live test:
+
+1. Register an application in the [Twitch developer console](https://dev.twitch.tv/console/apps) with client type **Public**. Supply the registered **client ID** in Connections. The device-code flow does not use a client secret. For a pilot with several testers, the publisher registers once and supplies that same public client ID.
+2. Click **Pair broadcaster** and approve the channel account on Twitch. Its public description appears in **Public channel bio**. Edit and save the preview if needed.
+3. Choose **Connect chat**, then send **@Odette What other name does the streamer go by in their bio?** in the channel. Replies appear under the broadcaster’s username with an **Odette:** prefix. Previously paired read-only accounts need to approve the updated broadcaster grant once.
+4. For a separate chat identity, optionally pair a bot before connecting and use its actual @handle. A queued **!ask** stays in text until the streamer chooses **Next question**. Viewer **!clip** is opt-in.
+
+While the channel is live and chat is connected, Odette periodically tells viewers how to mention her. Connections lets you turn reminders off or choose 15, 30 (default), or 60 minutes.
+
+Public chat replies use only the saved channel bio, tonight’s notes, and the incoming message. With Homebrew Ollama and the local qwen3:4b-instruct model available, Odette can generate conversational replies. The bundled fallback answers from matching public facts, greetings, and help. The application stores the configuration and Twitch credentials in a private directory under the current Mac account. Revoke access in Twitch Connections to disconnect an account.
+
+## Session notes
+
+Say **Remember for tonight, we're building a Game Boy emulator**. Test **@Odette what are we building?** in Rehearsal. Odette clears tonight’s questions and notes when she observes the OBS broadcast end. **End session** also clears them after an offline rehearsal. Rehearsal uses the studio queue and never posts publicly. Streamer commands and viewer text have separate handlers. The Twitch transport has no speech interface.
+
+## Build and verify
+
+The source entry point is app.py. Build on an Apple Silicon Mac with Python 3.11, curl and Xcode command-line tools. The setup script downloads pinned Kokoro and faster-whisper assets into models/ and verifies their SHA-256 hashes. For conversational answers and PG-13 searches, install Ollama with Homebrew and use the --chat flag. Omit the flag for speech and basic channel replies only.
+
+```sh
+python3.11 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python scripts/setup_models.py --chat
+swiftc Hotkey.swift -o odette-hotkey
+.venv/bin/python -m unittest -v
+.venv/bin/pyinstaller -y Odette.spec
+"dist/Odette Stream.app/Contents/MacOS/Odette Stream" --self-test
+```
+
+The self-test synthesizes and transcribes a command and checks the question handoff without opening the microphone, OBS or Twitch. The preview has a local ad-hoc signature. A commercial release still needs publisher signing, notarization, third-party redistribution notices and a Twitch pairing design for a publisher-owned bot identity.

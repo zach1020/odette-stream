@@ -1,0 +1,20 @@
+import os
+from pathlib import Path
+from PyInstaller.utils.hooks import collect_data_files, copy_metadata, collect_dynamic_libs
+base = Path(SPECPATH)
+voices = base / "models"
+snapshot = Path(os.getenv("ODETTE_WHISPER", voices / "whisper"))
+datas = [(str(base/"Odette.png"),".")] + [(str(voices / n),"models") for n in ("kokoro-v1.0.int8.onnx","voices-v1.0.bin")]
+# Cache snapshot entries are symlinks; preserve their public model filenames.
+datas += [(str(snapshot / n),"models/whisper") for n in ("config.json","model.bin","vocabulary.txt","tokenizer.json")]
+for pkg in ("kokoro_onnx","espeakng_loader","phonemizer","language_tags","faster_whisper","emoji"):
+    datas += collect_data_files(pkg)
+for dist in ("kokoro-onnx","phonemizer","faster-whisper","ctranslate2","huggingface-hub","tqdm","filelock","pyyaml","packaging","onnxruntime","dlinfo","sounddevice"):
+    datas += copy_metadata(dist)
+a=Analysis([str(base/"app.py")],pathex=[str(base)],binaries=[(str(base/"odette-hotkey"),".")] + collect_dynamic_libs("espeakng_loader") + collect_dynamic_libs("_sounddevice_data") + collect_dynamic_libs("ctranslate2"),datas=datas,
+    hiddenimports=["phonemizer.backend.espeak","phonemizer.backend.espeak.wrapper"],excludes=["torch","PyQt5","scipy","matplotlib","pytest","IPython"])
+pyz=PYZ(a.pure)
+exe=EXE(pyz,a.scripts,[],exclude_binaries=True,name="Odette Stream",console=False,argv_emulation=False)
+coll=COLLECT(exe,a.binaries,a.datas,name="Odette Stream")
+app=BUNDLE(coll,icon=str(base/"Odette.icns"),name="Odette Stream.app",bundle_identifier="studio.odette.stream",
+    info_plist={"CFBundleDisplayName":"Odette Stream","CFBundleShortVersionString":"0.1.0","NSMicrophoneUsageDescription":"Odette listens locally for her name so you can run your stream hands-free."})
