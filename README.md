@@ -1,6 +1,6 @@
 # Odette Stream · Mac preview
 
-[Visit the Odette website](https://zach1020.github.io/odette-stream/) · [Download for Apple Silicon Macs](https://github.com/zach1020/odette-stream/releases/latest/download/Odette-Stream-arm64.zip)
+[Visit the Odette website](https://odettelol.vercel.app/) · [Download for Apple Silicon Macs](https://github.com/zach1020/odette-stream/releases/latest/download/Odette-Stream-arm64.zip)
 
 Open **Getting Started** in Odette Stream for the setup walkthrough. **Rehearsal** lets you hear her voice or try a viewer message. Speech recognition and synthesis are bundled for Apple Silicon. Odette listens continuously on the local default microphone while the app is open. Say **Odette** or **Hey, Odette**, then a command, or pause after her name for a follow-up. Only the local microphone enters wake recognition. You can also hold **Control–Option–Space** globally or the **Hold to talk** button in Studio. Allow microphone access when prompted. Desktop sound output follows the Mac's output device. Use headphones and check an OBS test recording before going live.
 
