@@ -1,4 +1,4 @@
-"""Find and stage a private, commit-specific GitHub build for the Mac app."""
+"""Find and stage a public, commit-specific GitHub build for the Mac app."""
 import hashlib
 import json
 import os
@@ -10,6 +10,8 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from tempfile import TemporaryDirectory
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 
 REPO = "zach1020/odette-stream"
 ASSET = "Odette-Stream-arm64.zip"
@@ -49,24 +51,21 @@ def environment():
 
 
 def api(endpoint, output=None, allow_missing=False):
-    cli = shutil.which("gh", path="/opt/homebrew/bin:/usr/local/bin:" + os.defpath)
-    if not cli:
-        raise UpdateError("Install GitHub CLI and run gh auth login on this Mac to access private updates.")
-    args = [cli, "api", "--hostname", "github.com"]
-    if output is not None:
-        args += ["-H", "Accept: application/octet-stream"]
+    accept = "application/octet-stream" if output is not None else "application/vnd.github+json"
+    request = Request(f"https://api.github.com/repos/{REPO}/{endpoint}",
+                      headers={"User-Agent":"Odette-Stream", "Accept":accept})
     try:
-        result = subprocess.run([*args, f"repos/{REPO}/{endpoint}"], env=environment(),
-                                stdin=subprocess.DEVNULL, stdout=output or subprocess.PIPE,
-                                stderr=subprocess.PIPE, timeout=900 if output else 30)
-    except (OSError, subprocess.TimeoutExpired):
-        raise UpdateError("GitHub could not be reached. Check your connection and try again.") from None
-    if result.returncode:
-        if allow_missing and b"HTTP 404" in result.stderr:
+        with urlopen(request, timeout=60 if output is not None else 15) as response:
+            if output is not None:
+                shutil.copyfileobj(response, output, length=1024 * 1024)
+                return
+            return json.load(response)
+    except HTTPError as exc:
+        if allow_missing and exc.code == 404:
             return None
-        raise UpdateError("GitHub request failed. Check your connection and that gh auth login has access to the private Odette repository.")
-    if output is None:
-        return json.loads(result.stdout)
+        raise UpdateError(f"GitHub returned HTTP {exc.code}. Try checking again later.") from None
+    except (OSError, URLError):
+        raise UpdateError("GitHub could not be reached. Check your connection and try again.") from None
 
 
 def check(bundle):

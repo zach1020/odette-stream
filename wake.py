@@ -27,6 +27,9 @@ class WakeGate:
                 return ""
             self.until = 0
             return command
+        if text.strip(PUNCT).casefold() == "clip that":
+            self.until = 0
+            return "clip that"
         if self.until and when <= self.until and text.strip(PUNCT):
             self.until = 0
             return text.strip(PUNCT)

@@ -105,7 +105,8 @@ class WakeTests(TestCase):
     def test_names_and_followup(self):
         from wake import WakeGate
         gate=WakeGate()
-        self.assertIsNone(gate.accept("clip that",10))
+        self.assertEqual(gate.accept("Clip that!",10),"clip that")
+        self.assertIsNone(gate.accept("don’t clip that",10))
         self.assertEqual(gate.accept("Hey, Odette, clip that.",11),"clip that")
         self.assertEqual(gate.accept("Odette!",12),"")
         self.assertEqual(gate.accept("Next question.",14),"Next question")

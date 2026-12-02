@@ -1,5 +1,7 @@
 # Odette Stream · Mac preview
 
+[Visit the Odette website](https://zach1020.github.io/odette-stream/) · [Download for Apple Silicon Macs](https://github.com/zach1020/odette-stream/releases/latest/download/Odette-Stream-arm64.zip)
+
 Open **Getting Started** in Odette Stream for the setup walkthrough. **Rehearsal** lets you hear her voice or try a viewer message. Speech recognition and synthesis are bundled for Apple Silicon. Odette listens continuously on the local default microphone while the app is open. Say **Odette** or **Hey, Odette**, then a command, or pause after her name for a follow-up. Only the local microphone enters wake recognition. You can also hold **Control–Option–Space** globally or the **Hold to talk** button in Studio. Allow microphone access when prompted. Desktop sound output follows the Mac's output device. Use headphones and check an OBS test recording before going live.
 
 Use the **− / +** rocker beside Odette’s name to change her voice volume in 5% steps, even during a reply. Hold a button for continuous adjustment. Zero mutes her voice. 100% is the original full volume. At 200%, quiet speech gets twice the gain (about +6 dB) and loud peaks are gently limited.
@@ -10,7 +12,7 @@ Say **Odette, search the web for capybara habitat**, or type **@Odette search fo
 
 Start OBS Studio 28 or newer on this Mac. Under **Tools → WebSocket Server Settings**, enable the server and keep authentication enabled. In Odette, choose **Connections → Find scenes and microphones** and select the break scene and OBS mic. Odette reads the local OBS pairing settings and remembers the selections. Soundcheck reports the current program scene, mute state, a short microphone-level sample and replay readiness.
 
-Say **I need a minute** and **I'm back** to rehearse scene and mute restoration. For **clip that**, enable Replay Buffer under OBS Settings → Output, then start it in OBS Controls. The most recent confirmed local replay can be revealed in Finder from Studio.
+Say **I need a minute** and **I'm back** to rehearse scene and mute restoration. For **clip that**, choose **Prepare OBS replays** in Connections before streaming and pair your broadcaster with Twitch clip permission. Say **Clip that** on its own or **Odette, clip that** to request both a local OBS replay and a shareable Twitch clip. Odette reports each outcome independently. An OBS buffer must already be running to save earlier footage. A Twitch clip requires a live channel with clipping enabled. **Save replay** and the opt-in viewer **!clip** only request a local replay. The most recent confirmed local replay can be revealed in Finder from Studio.
 
 ## Connect Twitch
 
@@ -31,7 +33,7 @@ Say **Remember for tonight, we're building a Game Boy emulator**. Test **@Odette
 
 ## Update the Mac app
 
-Every push to `main` starts **Build Mac update** in GitHub Actions. A successful build publishes a private prerelease named for its commit. The first time, install the ZIP from that commit’s release in your home Applications folder. For this private preview, install GitHub CLI and sign in once on your Mac with `gh auth login` using an account with read access to this repository.
+Every push to `main` starts **Build Mac update** in GitHub Actions. A successful build publishes the verified Mac ZIP. The updater reads the public release from GitHub without an account or CLI. To install the preview, unzip it and move Odette Stream to your Applications folder. This build uses an ad-hoc signature and has not been notarized by Apple.
 
 In Odette, open **Updates → Check for Updates**. Choose **Download Update** to stage the verified build while you keep using the app. Choose **Restart and Update** between streams. Odette reopens in place and keeps its Twitch pairing, preferences and session data. If a new push is still building, check back after the workflow finishes.
 

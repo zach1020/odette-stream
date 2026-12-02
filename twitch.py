@@ -16,7 +16,7 @@ from studio import read, save
 
 AUTH = "https://id.twitch.tv/oauth2/"
 API = "https://api.twitch.tv/helix/"
-SCOPES = {"channel": "user:read:chat user:write:chat", "bot": "user:read:chat user:write:chat"}
+SCOPES = {"channel": "user:read:chat user:write:chat clips:edit", "bot": "user:read:chat user:write:chat"}
 
 
 def request(url, data=None, headers=None, form=False):
@@ -51,7 +51,7 @@ class Twitch:
             raise ValueError("Enter the public Twitch application client ID first.")
         return request(AUTH + "device", dict(client_id=self.client, scopes=SCOPES[role]), form=True)
 
-    def pair(self, role, grant):
+    def pair(self, role, grant, expected_id=None):
         interval = max(2, grant["interval"])
         end = time.monotonic() + grant["expires_in"]
         while time.monotonic() < end and not self.stop.wait(interval):
@@ -67,7 +67,12 @@ class Twitch:
                     continue
                 raise ValueError("Twitch pairing failed. Start again.") from exc
             info = request(AUTH + "validate", headers={"Authorization":"OAuth " + token["access_token"]})
+            if expected_id and expected_id != info["user_id"]:
+                raise ValueError("Approve the currently connected broadcaster to add clip access.")
+            if role == "channel" and "clips:edit" not in info["scopes"]:
+                raise ValueError("Clip access was not granted.")
             with self.lock:
+                previous_id = self.tokens.get(role, {}).get("id")
                 other = self.tokens.get("bot" if role == "channel" else "channel", {})
                 if other.get("id") == info["user_id"]:
                     raise ValueError("Use different accounts for the broadcaster and Odette's chat identity.")
@@ -75,7 +80,7 @@ class Twitch:
                 token.update(id=info["user_id"], login=info["login"], expires=time.time()+token["expires_in"])
                 self.tokens[role] = token
                 save(self.path, self.tokens)
-            if role == "channel":
+            if role == "channel" and previous_id != info["user_id"]:
                 self.import_bio()
             return info["login"]
         raise ValueError("Pairing expired or cancelled.")
@@ -96,6 +101,37 @@ class Twitch:
         data = request(API + "users", headers=self.headers("channel"))["data"][0]
         self.desk.settings(bio=data["description"])
         return data["description"]
+
+    def create_clip(self):
+        token = self.tokens.get("channel", {})
+        if "clips:edit" not in token.get("scope", []):
+            return "Choose Pair broadcaster in Connections to allow Twitch clips."
+        try:
+            headers = self.headers("channel")
+            created = request(API + "clips?" + urlencode({"broadcaster_id":token["id"]}), {}, headers)
+            clip_id = created["data"][0]["id"]
+        except HTTPError as error:
+            return {401:"Pair broadcaster again to renew Twitch clip access.",
+                    403:"Twitch blocked clipping. Check the channel’s clip settings.",
+                    404:"Twitch couldn’t find a live broadcast to clip.",
+                    429:"Twitch is rate-limiting clips. Try again shortly."}.get(error.code, "Twitch could not confirm the clip request.")
+        except (OSError, KeyError, IndexError, ValueError):
+            return "Twitch could not confirm the clip request."
+        deadline = time.monotonic() + 60
+        while time.monotonic() < deadline and not self.stop.is_set():
+            try:
+                clips = request(API + "clips?" + urlencode({"id":clip_id}), headers=headers)["data"]
+                for clip in clips:
+                    if clip.get("id") == clip_id and clip.get("broadcaster_id") == token["id"]:
+                        return "Twitch clip: " + clip["url"]
+            except HTTPError as error:
+                if error.code < 500:
+                    break
+            except (OSError, ValueError, KeyError):
+                break
+            if self.stop.wait(2):
+                break
+        return "Twitch accepted the request. Publication is unconfirmed."
 
     def start(self):
         if self.running:

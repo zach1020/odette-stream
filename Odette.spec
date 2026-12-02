@@ -1,12 +1,15 @@
 import os
+import sys
 import subprocess
 from pathlib import Path
 from PyInstaller.utils.hooks import collect_data_files, copy_metadata, collect_dynamic_libs
 base = Path(SPECPATH)
 commit = subprocess.check_output(["git", "-C", str(base), "rev-parse", "HEAD"], text=True).strip()
 voices = base / "models"
+notices = base / "build" / "odette-notices"
+subprocess.run([sys.executable, str(base/"scripts/third_party_notices.py"), str(notices)], check=True)
 snapshot = Path(os.getenv("ODETTE_WHISPER", voices / "whisper"))
-datas = [(str(base/"Odette.png"),".")] + [(str(voices / n),"models") for n in ("kokoro-v1.0.int8.onnx","voices-v1.0.bin")]
+datas = [(str(base/"Odette.png"),"."), (str(base/"notices"),"notices"), (str(notices),"notices/packages")] + [(str(voices / n),"models") for n in ("kokoro-v1.0.int8.onnx","voices-v1.0.bin")]
 # Cache snapshot entries are symlinks; preserve their public model filenames.
 datas += [(str(snapshot / n),"models/whisper") for n in ("config.json","model.bin","vocabulary.txt","tokenizer.json")]
 for pkg in ("kokoro_onnx","espeakng_loader","phonemizer","language_tags","faster_whisper","emoji"):

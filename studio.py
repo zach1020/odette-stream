@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import re
+from concurrent.futures import ThreadPoolExecutor
 import threading
 import time
 from collections import deque
@@ -106,6 +107,9 @@ class Desk:
         self.session = read(directory / "session.json", {})
         self.obs = OBS()
         self.last_clip = -1e6
+        self.last_moment = -1e6
+        self.moment_lock = threading.Lock()
+        self.twitch_clip = None
 
     def settings(self, **values):
         with self.settings_lock:
@@ -121,13 +125,39 @@ class Desk:
             inputs = obs.call("GetInputList")["inputs"]
             return [x["sceneName"] for x in scenes], [x["inputName"] for x in inputs]
 
+    def prepare_replay(self, configure=False):
+        with self.obs.connect() as obs:
+            if configure:
+                mode = obs.call("GetProfileParameter", parameterCategory="Output", parameterName="Mode")
+                advanced = (mode.get("parameterValue") or mode.get("defaultParameterValue") or "").lower() == "advanced"
+                obs.call("SetProfileParameter", parameterCategory="AdvOut" if advanced else "SimpleOutput",
+                         parameterName="RecRB", parameterValue="true")
+                self.settings(auto_replay=True)
+            try:
+                if obs.call("GetReplayBufferStatus")["outputActive"]:
+                    return "OBS Replay Buffer is running."
+                obs.call("StartReplayBuffer")
+                if obs.call("GetReplayBufferStatus")["outputActive"] or obs.event(
+                    "ReplayBufferStateChanged", 5, lambda d: d.get("outputActive")):
+                    return "OBS Replay Buffer is running for future moments."
+            except ValueError:
+                pass
+            return "OBS Replay Buffer is unavailable. Apply Replay Buffer in OBS Output settings or reopen OBS after the stream."
+
     def clip(self):
         with self.lock:
             if time.monotonic() - self.last_clip < 15:
                 return "That moment was already saved."
             with self.obs.connect() as obs:
-                if not obs.call("GetReplayBufferStatus")["outputActive"]:
-                    return "Replay buffer is off. Enable Replay Buffer in OBS Settings → Output, then start it in OBS Controls."
+                try:
+                    active = obs.call("GetReplayBufferStatus")["outputActive"]
+                except ValueError:
+                    if self.cfg.get("auto_replay"):
+                        return "OBS replay unavailable. After the stream, reopen OBS to apply the buffer setting."
+                    return "OBS replay unavailable. Use Prepare OBS replays in Connections."
+                if not active:
+                    obs.call("StartReplayBuffer")
+                    return "OBS buffer start requested for future moments. There was no buffered replay to save."
                 obs.call("SaveReplayBuffer")
                 path = obs.event("ReplayBufferSaved", 10).get("savedReplayPath")
                 if not path:
@@ -137,8 +167,27 @@ class Desk:
                 self.last_clip = time.monotonic()
                 return "Replay saved."
 
+    def capture_moment(self):
+        if not self.moment_lock.acquire(blocking=False):
+            return "I’m already clipping that moment."
+        try:
+            if time.monotonic() - self.last_moment < 15:
+                return "I just requested a clip for that moment."
+            self.last_moment = time.monotonic()
+            with ThreadPoolExecutor(max_workers=1) as worker:
+                remote = worker.submit(self.twitch_clip) if self.twitch_clip else None
+                try:
+                    local = self.clip()
+                except (OSError, ValueError, websocket.WebSocketException):
+                    local = "OBS replay unconfirmed. Check the OBS connection and Replay Buffer."
+                return local + " " + (remote.result() if remote else "Pair Twitch to create a Twitch clip.")
+        finally:
+            self.moment_lock.release()
+
     def command(self, phrase):
         phrase = re.sub(r"^(?:hey[ ,]+)?(?:odette|oh debt)\b[, .!]*", "", phrase.strip(), flags=re.I)
+        if re.fullmatch(r"(?:(?:can|could|would) you\s+)?(?:please\s+)?clip (?:that|this)(?: moment)?(?:[, ]+please)?[.!?]*", phrase, re.I):
+            return self.capture_moment()
         answer = search_reply(phrase, self.cfg.get("search_pg13", True))
         if answer is not None:
             return answer
@@ -163,7 +212,7 @@ class Desk:
             # Also handle questions saved by earlier builds.
             asker, sep, question = q.partition(" asks: ")
             return asker + sep + plain_reply(question) if sep else plain_reply(q)
-        if key in ("clip that", "save replay"):
+        if key in ("save replay", "save a replay", "save the replay"):
             return self.clip()
         mic = self.cfg.get("mic")
         if key in ("help", "what can you do", "what can you do for me"):
@@ -175,7 +224,10 @@ class Desk:
             if key == "what can they see":
                 return "The program scene is " + current + "."
             if key in ("soundcheck", "are we good", "are we good to go"):
-                ready = obs.call("GetReplayBufferStatus")["outputActive"]
+                try:
+                    ready = obs.call("GetReplayBufferStatus")["outputActive"]
+                except ValueError:
+                    ready = False
                 signal = "Choose your OBS microphone in Connections."
                 if mic:
                     muted = obs.call("GetInputMute", inputName=mic)["inputMuted"]

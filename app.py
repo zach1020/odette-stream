@@ -44,6 +44,8 @@ class Window(QMainWindow):
         self.listener = None
         self.pending_voice = []
         self.twitch = Twitch(desk, self.events.notice.emit)
+        self.desk.twitch_clip = self.twitch.create_clip
+        self.replay_stream_start = 0
         self.voice = Voice(desk.cfg.get("voice_volume", 50))
         self.voice.device = desk.cfg.get("local_mic") or None
         self.helper = None
@@ -120,7 +122,7 @@ class Window(QMainWindow):
         search_filter.setToolTip("Applies to voice and chat. When off, unfiltered search results can appear in your channel.")
         self.section(studio,"Production controls")
         grid = QGridLayout()
-        for i,(label,cmd) in enumerate([("Soundcheck","soundcheck"),("Save replay","clip that"),("Take a break","take a break"),("Return to stream","I'm back"),("Current scene","what can they see"),("Next question","next question")]):
+        for i,(label,cmd) in enumerate([("Soundcheck","soundcheck"),("Clip that","clip that"),("Take a break","take a break"),("Return to stream","I'm back"),("Current scene","what can they see"),("Next question","next question")]):
             btn = QPushButton(label)
             btn.clicked.connect(lambda _,c=cmd:self.owner(c))
             grid.addWidget(btn,i//2,i%2)
@@ -166,6 +168,7 @@ class Window(QMainWindow):
         self.button(settings,"Find scenes and microphones",lambda:self.work(self.desk.setup,self.populate))
         self.scene = self.combo(settings,"Break scene","break_scene")
         self.mic = self.combo(settings,"OBS microphone","mic")
+        self.button(settings,"Prepare OBS replays",lambda:self.work(lambda:self.desk.prepare_replay(configure=True),self.notice))
         self.section(settings,"Twitch chat")
         self.hint(settings,"For this preview, register a public application at dev.twitch.tv/console/apps or use the publisher’s client ID. Pair your broadcaster to use @Odette in chat. Replies appear under your username with an Odette: prefix. Pair a separate bot only for a dedicated chat identity.")
         self.client = QLineEdit()
@@ -229,10 +232,10 @@ class Window(QMainWindow):
         self.section(guide, "Look something up")
         self.hint(guide, "Say “Odette, search for capybara habitat” or type “@Odette search for capybara habitat” in chat. Web results include a source. Studio lets you turn the PG-13 filter on or off for voice and chat.")
         self.section(guide, "Save a moment")
-        self.hint(guide, "Enable Replay Buffer in OBS Settings → Output, then start it in OBS Controls. Say “Odette, clip that” to save a local replay. Open latest replay in Studio reveals the file.")
+        self.hint(guide, "Choose Prepare OBS replays in Connections before going live, and pair the broadcaster for Twitch clip access. Say “Clip that” to save both. Odette posts the Twitch link when published. “Save replay” requests only the local file.")
         guide.addStretch()
         updates = self.page("Updates")
-        self.section(updates, "Private GitHub builds")
+        self.section(updates, "GitHub builds")
         self.hint(updates, "Push to main to build Odette for Apple Silicon. Download when ready, then choose when to restart.")
         self.update_status = QLabel()
         self.update_status.setTextFormat(Qt.TextFormat.PlainText)
@@ -557,6 +560,11 @@ class Window(QMainWindow):
                 if bool(previous)!=active or (active and abs(previous-start)>60):
                     self.desk.session["stream_start"] = start
                     self.desk.persist()
+            if not active:
+                self.replay_stream_start = 0
+            elif self.desk.cfg.get("auto_replay") and abs(start - self.replay_stream_start) > 60:
+                self.replay_stream_start = start
+                self.desk.prepare_replay()
         def finished(_):
             self.checking_stream = False
         self.work(sync,finished,finished)
@@ -583,7 +591,7 @@ class Window(QMainWindow):
         return self.twitch.client or os.getenv("ODETTE_TWITCH_CLIENT_ID","").strip()
 
     def pair(self,role):
-        if self.pairing or self.twitch.running:
+        if self.pairing or (self.twitch.running and role != "channel"):
             self.notice("Finish the current pairing or restart the app before changing live accounts.")
             return
         client=self.client.text().strip() or self.saved_client()
@@ -596,6 +604,7 @@ class Window(QMainWindow):
         self.desk.settings(client_id=client)
         self.client.clear()
         self.client.setPlaceholderText("Twitch application configured")
+        expected_id = self.twitch.tokens.get("channel", {}).get("id") if self.twitch.running else None
         self.pairing=True
         def failed(_):
             self.pairing=False
@@ -608,7 +617,7 @@ class Window(QMainWindow):
                 self.bio.setPlainText(self.desk.cfg.get("bio",""))
                 self.notice("Paired @"+login)
                 self.refresh()
-            self.work(lambda:self.twitch.pair(role,grant),paired,failed)
+            self.work(lambda:self.twitch.pair(role,grant,expected_id),paired,failed)
         self.work(lambda:self.twitch.grant(role),granted,failed)
 
     def connect_chat(self):

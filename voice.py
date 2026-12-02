@@ -83,6 +83,7 @@ class Voice:
                 from urllib.parse import urlsplit
                 answer, url = text.rsplit(" Source: ", 1)
                 text = f"{answer} Source: {urlsplit(url).hostname}."
+            text = re.sub(r"Twitch clip: https://\S+", "The Twitch clip is ready.", text)
             samples, rate = self.render(text)
             self.echo_text = text
             self.echo_start = time.monotonic()

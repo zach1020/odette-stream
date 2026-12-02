@@ -1,0 +1,11 @@
+Odette uses Kokoro-82M weights and voices distributed by hexgrad and the ONNX conversion by thewh1teagle.
+https://huggingface.co/hexgrad/Kokoro-82M
+https://github.com/thewh1teagle/kokoro-onnx
+The Kokoro model card specifies Apache License 2.0. See Kokoro-LICENSE.txt.
+
+Whisper small is distributed by OpenAI under the MIT License, with the CTranslate2 conversion distributed by SYSTRAN.
+https://github.com/openai/whisper
+https://huggingface.co/Systran/faster-whisper-small
+See Whisper-LICENSE.txt.
+
+Python package license files supplied by the installed distributions are included under packages/.
