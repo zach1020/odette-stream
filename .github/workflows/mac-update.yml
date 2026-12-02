@@ -1,0 +1,63 @@
+name: Build Mac update
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: odette-mac-update-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-15
+    timeout-minutes: 45
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Restore verified speech models
+        uses: actions/cache@v4
+        with:
+          path: models
+          key: speech-${{ hashFiles('scripts/setup_models.py') }}
+      - name: Build and verify Odette
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          python scripts/setup_models.py
+          python -m unittest -v
+          swiftc Hotkey.swift -o odette-hotkey
+          swiftc UpdateInstaller.swift -o odette-install
+          pyinstaller -y Odette.spec
+          app="dist/Odette Stream.app"
+          codesign --verify --deep --strict "$app"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :OdetteBuildCommit' "$app/Contents/Info.plist")" = "$GITHUB_SHA"
+          "$app/Contents/MacOS/Odette Stream" --self-test
+          ditto -c -k --keepParent "$app" Odette-Stream-arm64.zip
+      - name: Publish this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="build-$GITHUB_SHA"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --target "$GITHUB_SHA" --draft --prerelease \
+              --title "Odette Stream · ${GITHUB_SHA:0:8}" --notes "Apple Silicon build from main at $GITHUB_SHA."
+          fi
+          if [[ "$(gh release view "$tag" --json isDraft --jq .isDraft)" == true ]]; then
+            gh release upload "$tag" Odette-Stream-arm64.zip --clobber
+            gh release edit "$tag" --draft=false
+          fi

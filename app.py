@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (QApplication, QMainWindow, QWidget, QPushButton, 
 from studio import DATA, Desk
 from twitch import Twitch
 from voice import Voice, ROOT
+import updater
 from wake import Listener
 from neon import STYLE, bloom
 from PySide6.QtGui import QIcon, QPixmap
@@ -220,6 +221,31 @@ class Window(QMainWindow):
         self.section(guide, "Save a moment")
         self.hint(guide, "Enable Replay Buffer in OBS Settings → Output, then start it in OBS Controls. Say “Odette, clip that” to save a local replay. Open latest replay in Studio reveals the file.")
         guide.addStretch()
+        updates = self.page("Updates")
+        self.section(updates, "Private GitHub builds")
+        self.hint(updates, "Push to main to build Odette for Apple Silicon. Download when ready, then choose when to restart.")
+        self.update_status = QLabel()
+        self.update_status.setTextFormat(Qt.TextFormat.PlainText)
+        self.update_status.setWordWrap(True)
+        updates.addWidget(self.update_status)
+        self.update_control = QPushButton("Check for Updates")
+        self.update_control.clicked.connect(self.update_action)
+        updates.addWidget(self.update_control)
+        self.release = None
+        self.staged_update = None
+        try:
+            self.bundle = updater.installed_app()
+            commit = updater.metadata(self.bundle).get("OdetteBuildCommit", "")
+            self.update_status.setText("Installed build " + (commit[:8] or "preview"))
+        except (updater.UpdateError, OSError, ValueError):
+            self.bundle = None
+            self.update_status.setText("Open the installed Mac app to check for updates.")
+            self.update_control.setEnabled(False)
+        failure = DATA / "update-failed"
+        if failure.exists():
+            self.update_status.setText("The last restart could not install the update. Check for updates to retry.")
+            failure.unlink(missing_ok=True)
+        updates.addStretch()
         self.refresh()
         self.poll = QTimer(self)
         self.poll.timeout.connect(self.refresh)
@@ -312,6 +338,51 @@ class Window(QMainWindow):
             except Exception as exc:
                 self.events.done.emit(lambda msg=str(exc):(fail or self.notice)(msg))
         threading.Thread(target=run,daemon=True).start()
+
+    def update_action(self):
+        if self.staged_update is not None:
+            try:
+                updater.restart(self.bundle, self.staged_update)
+            except OSError:
+                self.update_status.setText("Odette could not start the installer. Try restarting again.")
+                return
+            self.close()
+            return
+
+        downloading = self.release is not None
+        self.update_control.setEnabled(False)
+        self.update_status.setText("Downloading and verifying Odette…" if downloading else "Checking GitHub…")
+
+        def run():
+            try:
+                if downloading:
+                    return updater.prepare(self.bundle, self.release)
+                return updater.check(self.bundle)
+            except updater.UpdateError:
+                raise
+            except Exception:
+                raise updater.UpdateError("Update failed. Check your connection and available disk space, then try again.") from None
+
+        def finished(result):
+            self.update_control.setEnabled(True)
+            if downloading:
+                self.staged_update = result
+                self.update_control.setText("Restart and Update")
+                self.update_status.setText("Verified and ready. Restarting briefly disconnects Odette from chat and the microphone.")
+            elif result is None:
+                self.update_status.setText("You’re up to date with main.")
+            else:
+                self.release = result
+                self.update_status.setText(f"Build {result.commit[:8]} is ready to download ({result.size / 1_000_000:.0f} MB).")
+                self.update_control.setText("Download Update")
+
+        def failed(message):
+            self.release = None
+            self.update_status.setText(message)
+            self.update_control.setText("Check for Updates")
+            self.update_control.setEnabled(True)
+
+        self.work(run, finished, failed)
 
     def launch_hotkey(self):
         try:

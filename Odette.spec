@@ -1,7 +1,9 @@
 import os
+import subprocess
 from pathlib import Path
 from PyInstaller.utils.hooks import collect_data_files, copy_metadata, collect_dynamic_libs
 base = Path(SPECPATH)
+commit = subprocess.check_output(["git", "-C", str(base), "rev-parse", "HEAD"], text=True).strip()
 voices = base / "models"
 snapshot = Path(os.getenv("ODETTE_WHISPER", voices / "whisper"))
 datas = [(str(base/"Odette.png"),".")] + [(str(voices / n),"models") for n in ("kokoro-v1.0.int8.onnx","voices-v1.0.bin")]
@@ -11,10 +13,10 @@ for pkg in ("kokoro_onnx","espeakng_loader","phonemizer","language_tags","faster
     datas += collect_data_files(pkg)
 for dist in ("kokoro-onnx","phonemizer","faster-whisper","ctranslate2","huggingface-hub","tqdm","filelock","pyyaml","packaging","onnxruntime","dlinfo","sounddevice"):
     datas += copy_metadata(dist)
-a=Analysis([str(base/"app.py")],pathex=[str(base)],binaries=[(str(base/"odette-hotkey"),".")] + collect_dynamic_libs("espeakng_loader") + collect_dynamic_libs("_sounddevice_data") + collect_dynamic_libs("ctranslate2"),datas=datas,
+a=Analysis([str(base/"app.py")],pathex=[str(base)],binaries=[(str(base/name),".") for name in ("odette-hotkey", "odette-install")] + collect_dynamic_libs("espeakng_loader") + collect_dynamic_libs("_sounddevice_data") + collect_dynamic_libs("ctranslate2"),datas=datas,
     hiddenimports=["phonemizer.backend.espeak","phonemizer.backend.espeak.wrapper"],excludes=["torch","PyQt5","scipy","matplotlib","pytest","IPython"])
 pyz=PYZ(a.pure)
 exe=EXE(pyz,a.scripts,[],exclude_binaries=True,name="Odette Stream",console=False,argv_emulation=False)
 coll=COLLECT(exe,a.binaries,a.datas,name="Odette Stream")
 app=BUNDLE(coll,icon=str(base/"Odette.icns"),name="Odette Stream.app",bundle_identifier="studio.odette.stream",
-    info_plist={"CFBundleDisplayName":"Odette Stream","CFBundleShortVersionString":"0.1.0","NSMicrophoneUsageDescription":"Odette listens locally for her name so you can run your stream hands-free."})
+    info_plist={"CFBundleDisplayName":"Odette Stream","CFBundleShortVersionString":"0.2.0","OdetteBuildCommit":commit,"NSMicrophoneUsageDescription":"Odette listens locally for her name so you can run your stream hands-free."})

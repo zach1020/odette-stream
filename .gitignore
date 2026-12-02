@@ -3,6 +3,7 @@
 /build/
 /dist/
 /odette-hotkey
+/odette-install
 __pycache__/
 *.pyc
 .DS_Store

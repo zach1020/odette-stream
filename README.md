@@ -29,6 +29,12 @@ Public chat replies use only the saved channel bio, tonight’s notes, and the i
 
 Say **Remember for tonight, we're building a Game Boy emulator**. Test **@Odette what are we building?** in Rehearsal. Odette clears tonight’s questions and notes when she observes the OBS broadcast end. **End session** also clears them after an offline rehearsal. Rehearsal uses the studio queue and never posts publicly. Streamer commands and viewer text have separate handlers. The Twitch transport has no speech interface.
 
+## Update the Mac app
+
+Every push to `main` starts **Build Mac update** in GitHub Actions. A successful build publishes a private prerelease named for its commit. The first time, install the ZIP from that commit’s release in your home Applications folder. For this private preview, install GitHub CLI and sign in once on your Mac with `gh auth login` using an account with read access to this repository.
+
+In Odette, open **Updates → Check for Updates**. Choose **Download Update** to stage the verified build while you keep using the app. Choose **Restart and Update** between streams. Odette reopens in place and keeps its Twitch pairing, preferences and session data. If a new push is still building, check back after the workflow finishes.
+
 ## Build and verify
 
 The source entry point is app.py. Build on an Apple Silicon Mac with Python 3.11, curl and Xcode command-line tools. The setup script downloads pinned Kokoro and faster-whisper assets into models/ and verifies their SHA-256 hashes. For conversational answers and PG-13 searches, install Ollama with Homebrew and use the --chat flag. Omit the flag for speech and basic channel replies only.
@@ -38,6 +44,7 @@ python3.11 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 .venv/bin/python scripts/setup_models.py --chat
 swiftc Hotkey.swift -o odette-hotkey
+swiftc UpdateInstaller.swift -o odette-install
 .venv/bin/python -m unittest -v
 .venv/bin/pyinstaller -y Odette.spec
 "dist/Odette Stream.app/Contents/MacOS/Odette Stream" --self-test
