@@ -7,3 +7,4 @@ kokoro-onnx==0.6.1
 truststore==0.10.5
 webrtcvad-wheels==2.0.14.post1
 emoji==2.16.0
+markdown-it-py[linkify]==4.3.0

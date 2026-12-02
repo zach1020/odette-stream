@@ -633,9 +633,9 @@ def self_test():
         raise RuntimeError("Speech round trip returned " + phrase)
     with TemporaryDirectory() as tmp:
         desk = Desk(Path(tmp))
-        desk.chat("Maya","!ask Why Rust?","Odette")
+        desk.chat("Maya","!ask Why **Rust**?","Odette")
         command = WakeGate().accept(phrase,1)
-        assert command and "Maya" in desk.command(command), phrase
+        assert command and desk.command(command) == "Maya asks: Why Rust?", phrase
     print("Packaged voice, wake name, transcription and question handoff passed.", flush=True)
 
 

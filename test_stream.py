@@ -276,7 +276,7 @@ class StreamControlsTests(TestCase):
     def test_search_routes(self):
         with TemporaryDirectory() as td, patch("web_search.results",return_value=[dict(title="Moon",excerpt="A moon.",url="https://example.com/moon")]), patch("web_search.local_json") as model:
             desk = Desk(Path(td))
-            model.side_effect = [{"allowed":True},{"answer":"A moon.","source":0},{"allowed":True}]*2
+            model.side_effect = [{"allowed":True},{"answer":"A **moon**.","source":0},{"allowed":True}]*2
             self.assertEqual(desk.command("Hey, Odette, look up the moon"),"A moon. Source: https://example.com/moon")
             self.assertEqual(desk.chat("Maya","@Odette search for the moon","Odette"),"A moon. Source: https://example.com/moon")
             self.assertIsNone(desk.chat("Maya","search for the moon","Odette"))

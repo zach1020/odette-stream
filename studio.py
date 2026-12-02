@@ -13,6 +13,7 @@ from uuid import uuid4
 
 import websocket
 from web_search import search_reply
+from reply_text import plain_reply
 
 DATA = Path.home() / "Library/Application Support/Odette Stream"
 
@@ -159,7 +160,9 @@ class Desk:
                 return "The question queue is empty."
             q = questions.pop(0)
             self.persist()
-            return q
+            # Also handle questions saved by earlier builds.
+            asker, sep, question = q.partition(" asks: ")
+            return asker + sep + plain_reply(question) if sep else plain_reply(q)
         if key in ("clip that", "save replay"):
             return self.clip()
         mic = self.cfg.get("mic")
@@ -242,11 +245,11 @@ def public_answer(prompt, bio, facts, owner=False):
         instruction = ("You are Odette speaking privately with the streamer. Answer naturally in one or two short sentences. You can help discuss a stream. You cannot claim to have run any action or seen the screen."
                        if owner else "You are Odette in Twitch text chat. Answer warmly in one or two short sentences. Use only the supplied public channel information for channel-specific facts. Admit missing details. You cannot perform actions.")
         body = dict(model="qwen3:4b-instruct", stream=False, options={"num_predict": 75},
-                    messages=[dict(role="system", content=instruction + " Public channel information: " + context),
+                    messages=[dict(role="system", content=instruction + " Write plain text, without Markdown formatting. Public channel information: " + context),
                               dict(role="user", content=prompt or "Hello!")])
         req = Request("http://127.0.0.1:11439/api/chat", data=json.dumps(body).encode(), headers={"Content-Type":"application/json"})
         with urlopen(req, timeout=18) as r:
-            answer = json.load(r)["message"]["content"].strip()
+            answer = plain_reply(json.load(r)["message"]["content"])
             if answer:
                 return answer[:430]
     except (OSError, ValueError, KeyError):
@@ -256,11 +259,11 @@ def public_answer(prompt, bio, facts, owner=False):
     if candidates:
         best = max(candidates, key=lambda s: len(words(prompt) & words(s)))
         if words(prompt) & words(best):
-            return best[:430]
+            return plain_reply(best)[:430]
     if facts and re.search("tonight|miss|building|working|happening", prompt, re.I):
-        return facts[-1][:430]
+        return plain_reply(facts[-1])[:430]
     if bio and re.search("stream|channel|about|new here|bio", prompt, re.I):
-        return bio[:430]
+        return plain_reply(bio)[:430]
     if not prompt or re.search(r"^(hi|hello|hey)\b", prompt, re.I):
         return "Hello! Ask me about the channel or what we're doing tonight."
     return "I don't have that detail from the streamer yet."
