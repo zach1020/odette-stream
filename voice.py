@@ -14,8 +14,10 @@ if not MODELS.is_dir() and not getattr(sys, "frozen", False):
 
 
 class Voice:
+    MAX_VOLUME = 200
+
     def __init__(self, volume=50):
-        self.volume = max(0, min(100, int(volume)))
+        self.volume = max(0, min(self.MAX_VOLUME, int(volume)))
         self.tts = self.stt = self.stream = None
         self.frames = []
         self.device = None
@@ -96,5 +98,10 @@ class Voice:
                         scaled = block * np.linspace(previous, gain, len(block), dtype=np.float32)
                     else:
                         scaled = block * gain
+                    if max(previous, gain) > 1:
+                        # Round off boosted peaks near full scale while quieter speech gets the full gain.
+                        peaks = np.abs(scaled) > .9
+                        loud = scaled[peaks]
+                        scaled[peaks] = np.sign(loud) * (.9 + .1 * np.tanh((np.abs(loud) - .9) / .1))
                     output.write(np.asarray(scaled, dtype=np.float32))
                     previous = gain

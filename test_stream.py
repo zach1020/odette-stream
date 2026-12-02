@@ -242,6 +242,24 @@ class StreamControlsTests(TestCase):
         self.assertEqual(heard[1][-1], 0)
         self.assertTrue((heard[2] == 0).all())
 
+    def test_boost_doubles_quiet_samples_and_limits_loud_peaks(self):
+        import numpy as np
+        from voice import Voice
+        samples = np.array([.2, -.3, .48, .85, -.95], dtype=np.float32)
+        for level in (0, 50, 100, 175, 200, 250):
+            voice = Voice(level)
+            self.assertEqual(voice.volume, min(200, level))
+            with patch.object(voice, "render", return_value=(samples.copy(), 1000)), patch("voice.sd.OutputStream") as stream:
+                voice.say("Volume test.")
+                result = stream.return_value.__enter__.return_value.write.call_args.args[0]
+            if level <= 100:
+                np.testing.assert_allclose(result, samples * level / 100)
+            else:
+                np.testing.assert_allclose(result[:2], samples[:2] * min(level, 200) / 100)
+                self.assertGreater(result[3], result[2])
+                self.assertTrue(np.max(np.abs(result)) <= 1)
+                self.assertLess(result[4], 0)
+
     def test_search_filters_before_lookup_and_before_publication(self):
         from web_search import search_reply
         hit = dict(title="Example", excerpt="A result.", url="https://example.com")

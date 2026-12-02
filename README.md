@@ -2,7 +2,7 @@
 
 Open **Getting Started** in Odette Stream for the setup walkthrough. **Rehearsal** lets you hear her voice or try a viewer message. Speech recognition and synthesis are bundled for Apple Silicon. Odette listens continuously on the local default microphone while the app is open. Say **Odette** or **Hey, Odette**, then a command, or pause after her name for a follow-up. Only the local microphone enters wake recognition. You can also hold **Control–Option–Space** globally or the **Hold to talk** button in Studio. Allow microphone access when prompted. Desktop sound output follows the Mac's output device. Use headphones and check an OBS test recording before going live.
 
-Use the **− / +** rocker beside Odette’s name to change her voice volume in 5% steps, even during a reply. Hold a button for continuous adjustment. Zero mutes her voice.
+Use the **− / +** rocker beside Odette’s name to change her voice volume in 5% steps, even during a reply. Hold a button for continuous adjustment. Zero mutes her voice. 100% is the original full volume. At 200%, quiet speech gets twice the gain (about +6 dB) and loud peaks are gently limited.
 
 Say **Odette, search the web for capybara habitat**, or type **@Odette search for capybara habitat** in chat. Explicit searches use Bing results and require the local qwen3:4b-instruct model to screen the query and chosen result for PG-13 suitability. Replies include a source.
 

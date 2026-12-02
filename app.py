@@ -207,7 +207,7 @@ class Window(QMainWindow):
         rehearsal.addStretch()
         guide = self.page("Getting Started")
         self.section(guide, "Talk to Odette")
-        self.hint(guide, "In Studio, enable listening and say “Hey, Odette, are we good?” You can also hold Control–Option–Space to talk. Use − and + beside her name to change her volume. Zero mutes her voice.")
+        self.hint(guide, "In Studio, enable listening and say “Hey, Odette, are we good?” You can also hold Control–Option–Space to talk. Use − and + beside her name to change her volume. Zero mutes her voice, 100% is normal, and 200% doubles the gain.")
         self.section(guide, "Pair OBS")
         self.hint(guide, "In OBS, enable Tools → WebSocket Server Settings. In Connections, find scenes and microphones, then choose your break scene and OBS mic. Try “I need a minute” followed by “I’m back” before going live.")
         self.section(guide, "Connect Twitch")
@@ -397,7 +397,7 @@ class Window(QMainWindow):
             self.notice("Use Hold to talk in Studio.")
 
     def adjust_volume(self, step):
-        level = max(0, min(100, self.voice.volume + step))
+        level = max(0, min(Voice.MAX_VOLUME, self.voice.volume + step))
         if self.voice.volume != level:
             self.voice.volume = level
             self.volume_label.setText(f"Voice {level}%")
