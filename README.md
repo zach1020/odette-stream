@@ -23,11 +23,11 @@ A single broadcaster account supports chat and bio replies. You can use Rehearsa
 
 While the channel is live and chat is connected, Odette periodically tells viewers how to mention her. Connections lets you turn reminders off or choose 15, 30 (default), or 60 minutes.
 
-Public chat replies use only the saved channel bio, tonight’s notes, and the incoming message. With Homebrew Ollama and the local qwen3:4b-instruct model available, Odette can generate conversational replies. The bundled fallback answers from matching public facts, greetings, and help. The application stores the configuration and Twitch credentials in a private directory under the current Mac account. Revoke access in Twitch Connections to disconnect an account.
+Answers to viewer mentions use only the saved channel bio, tonight’s notes, and the incoming message. With Homebrew Ollama and the local qwen3:4b-instruct model available, Odette can generate conversational replies. The bundled fallback answers from matching public facts, greetings, and help. The application stores the configuration and Twitch credentials in a private directory under the current Mac account. Revoke access in Twitch Connections to disconnect an account.
 
 ## Session notes
 
-Say **Remember for tonight, we're building a Game Boy emulator**. Test **@Odette what are we building?** in Rehearsal. Odette clears tonight’s questions and notes when she observes the OBS broadcast end. **End session** also clears them after an offline rehearsal. Rehearsal uses the studio queue and never posts publicly. Streamer commands and viewer text have separate handlers. The Twitch transport has no speech interface.
+Say **Remember for tonight, we're building a Game Boy emulator**. Test **@Odette what are we building?** in Rehearsal. Odette clears tonight’s questions and notes when she observes the OBS broadcast end. **End session** also clears them after an offline rehearsal. When Twitch is paired, Odette posts each reply to chat, including Studio commands, wake acknowledgments and Rehearsal replies. The speech toggle controls local playback. The chat indicator shows the channel connection and any delivery issue. Rehearsal works locally when Twitch is unpaired. Streamer commands and viewer text have separate handlers. The Twitch transport has no speech interface.
 
 ## Update the Mac app
 

@@ -4,6 +4,7 @@ import queue
 import threading
 import time
 from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from urllib.error import HTTPError
 from urllib.parse import urlencode
@@ -37,6 +38,8 @@ class Twitch:
         self.stop = threading.Event()
         self.running = False
         self.connected = threading.Event()
+        self.outbox = ThreadPoolExecutor(max_workers=1, thread_name_prefix="odette-chat")
+        self.delivery_issue = ""
         self.reminder_clock = time.monotonic()
 
     @property
@@ -104,6 +107,30 @@ class Twitch:
         self.running = True
         threading.Thread(target=self.listen, daemon=True).start()
 
+    def send_reply(self, text, parent=None, role=None):
+        """Send once. Retrying an unconfirmed POST can duplicate a public message."""
+        role = role or ("bot" if "bot" in self.tokens else "channel")
+        single = role == "channel"
+        payload = dict(broadcaster_id=self.tokens["channel"]["id"], sender_id=self.tokens[role]["id"],
+                       message=(("Odette: " if single else "") + text)[:480])
+        if parent and not single:
+            payload["reply_parent_message_id"] = parent
+        try:
+            result = request(API + "chat/messages", payload, self.headers(role))
+            self.delivery_issue = "" if result["data"][0]["is_sent"] else "Twitch declined the last reply."
+        except Exception:
+            self.delivery_issue = "Last chat delivery unconfirmed. Check the Twitch connection."
+        if self.delivery_issue:
+            self.report(self.delivery_issue)
+
+    def post_reply(self, text, parent=None, role=None):
+        if text and "channel" in self.tokens and not self.stop.is_set():
+            self.outbox.submit(self.send_reply, text, parent, role)
+
+    def close(self):
+        self.stop.set()
+        self.outbox.shutdown(wait=False)
+
     def reminder_tick(self):
         now = time.monotonic()
         if not self.desk.cfg.get("chat_reminders", True):
@@ -156,15 +183,7 @@ class Twitch:
                     continue
                 try:
                     answer = self.desk.chat(event["chatter_user_name"], event["message"]["text"], mention)
-                    if answer:
-                        message = dict(broadcaster_id=channel, sender_id=bot)
-                        if single:
-                            message["message"] = ("Odette: " + answer)[:480]
-                        else:
-                            message.update(message=answer[:480], reply_parent_message_id=event["message_id"])
-                        result = request(API+"chat/messages", message, self.headers(role))
-                        if not result["data"][0]["is_sent"]:
-                            self.report("Twitch declined the chat reply.")
+                    self.post_reply(answer, event["message_id"], role)
                 except Exception as exc:
                     self.report("Chat reply failed. Check the Twitch connection.")
         threading.Thread(target=respond, daemon=True).start()

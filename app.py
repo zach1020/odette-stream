@@ -91,6 +91,10 @@ class Window(QMainWindow):
         self.status.setWordWrap(True)
         self.status.setObjectName("subtitle")
         layout.addWidget(self.status)
+        self.chat_status = QLabel()
+        self.chat_status.setTextFormat(Qt.TextFormat.PlainText)
+        self.chat_status.setWordWrap(True)
+        layout.addWidget(self.chat_status)
         self.tabs = QTabWidget()
         layout.addWidget(self.tabs)
         studio = self.page("Studio")
@@ -193,16 +197,16 @@ class Window(QMainWindow):
         settings.addLayout(line)
         rehearsal = self.page("Rehearsal")
         self.section(rehearsal,"Try a viewer message")
-        self.hint(rehearsal,"Private preview. Try @Odette what are we doing tonight? or !ask What inspired this stream? Questions appear in the Studio queue.")
+        self.hint(rehearsal,"With Twitch paired, rehearsal replies and the voice check appear in your channel. Try @Odette what are we doing tonight? or !ask What inspired this stream?")
         self.sample = QLineEdit("@Odette what are we doing tonight?")
         rehearsal.addWidget(self.sample)
-        self.button(rehearsal,"Preview text reply",self.preview)
+        self.button(rehearsal,"Try text reply",self.preview)
         self.preview_text = QLabel("Odette’s reply appears here.")
         self.preview_text.setTextFormat(Qt.TextFormat.PlainText)
         self.preview_text.setWordWrap(True)
         rehearsal.addWidget(self.preview_text)
         self.section(rehearsal,"Voice check")
-        self.button(rehearsal,"Hear Odette",lambda:self.work(lambda:self.voice.say("Hello, I'm Odette. Ready when you are."),lambda _:self.notice("Voice check complete.")))
+        self.button(rehearsal,"Hear Odette",self.hear_odette)
         self.hint(rehearsal,"Say “Hey, Odette” and wait for her cue, or give the command in the same breath. Use headphones or make a short OBS test recording to check where her voice is heard. Hold Control–Option–Space while using another app to talk.")
         rehearsal.addStretch()
         guide = self.page("Getting Started")
@@ -214,7 +218,7 @@ class Window(QMainWindow):
         self.hint(guide, "In Connections, enter your public Twitch app client ID and choose Pair broadcaster. Finish authorization in your browser, then choose Connect chat. Set up before sharing your display. Odette imports your public bio for questions from chat.")
         self.button(guide, "Open Connections", lambda:self.tabs.setCurrentIndex(1))
         self.section(guide, "Try a question")
-        self.hint(guide, "In Rehearsal, type “@Odette what does the streamer do?” to preview a text reply privately. In Twitch chat, viewers can tag @Odette or use !ask to queue a question. A separately paired bot uses its own @handle.")
+        self.hint(guide, "In Rehearsal, type “@Odette what does the streamer do?” to try a text reply. When Twitch is paired, all of Odette’s answers also go to your channel, including spoken replies. In Twitch chat, viewers can tag @Odette or use !ask to queue a question. A separately paired bot uses its own @handle.")
         self.button(guide, "Open Rehearsal", lambda:self.tabs.setCurrentIndex(2))
         self.section(guide, "Look something up")
         self.hint(guide, "Say “Odette, search for capybara habitat” or type “@Odette search for capybara habitat” in chat. Search requires the local chat model and returns a PG-13 answer with a source.")
@@ -430,9 +434,11 @@ class Window(QMainWindow):
         if self.listener is None or not self.handsfree.isChecked():
             return
         if not command:
-            self.output.setText("Yes? I’m listening.")
+            cue = "Yes? I’m listening."
+            self.output.setText(cue)
+            self.twitch.post_reply(cue)
             if self.spoken.isChecked() and not self.busy:
-                self.work(lambda:self.voice.say("Yes?"),lambda _:None)
+                self.work(lambda:self.voice.say(cue),lambda _:None)
             return
         if self.busy:
             if len(self.pending_voice)<4:
@@ -493,6 +499,7 @@ class Window(QMainWindow):
         speak=self.spoken.isChecked()
         def result(text):
             self.output.setText(text)
+            self.twitch.post_reply(text)
             self.refresh()
             if speak:
                 self.work(lambda:self.voice.say(text),lambda _:self.failed("Ready"),self.failed)
@@ -501,6 +508,16 @@ class Window(QMainWindow):
         self.work(lambda:self.desk.command(cmd),result,self.failed)
 
     def refresh(self):
+        channel = self.twitch.tokens.get("channel", {}).get("login")
+        if not channel:
+            state = "Chat offline · pair Twitch in Connections to publish replies."
+        elif self.twitch.connected.is_set():
+            state = f"Chat connected · #{channel}"
+        elif self.twitch.running:
+            state = f"Chat connecting · #{channel}"
+        else:
+            state = f"Chat paired · #{channel} · open Connections to connect"
+        self.chat_status.setText("   ".join(filter(None, [state, self.twitch.delivery_issue])))
         if not self.desk.lock.acquire(blocking=False):
             return
         try:
@@ -602,15 +619,23 @@ class Window(QMainWindow):
         self.bio.setPlainText(bio)
         self.notice("Imported the broadcaster’s Twitch bio.")
 
+    def hear_odette(self):
+        text = "Hello, I'm Odette. Ready when you are."
+        self.twitch.post_reply(text)
+        self.work(lambda:self.voice.say(text),lambda _:self.notice("Voice check complete."))
+
     def preview(self):
         msg=self.sample.text()
         if msg.strip().casefold()=="!clip":
             self.preview_text.setText("Preview only. Live !clip saves a local replay when viewer clips are enabled.")
             return
-        self.work(lambda:self.desk.chat("Practice viewer",msg,"Odette"),lambda s:self.preview_text.setText(s or "No reply. Try tagging @Odette."))
+        def show(answer):
+            self.preview_text.setText(answer or "No reply. Try tagging @Odette.")
+            self.twitch.post_reply(answer)
+        self.work(lambda:self.desk.chat("Practice viewer",msg,"Odette"),show)
 
     def closeEvent(self,event):
-        self.twitch.stop.set()
+        self.twitch.close()
         if self.listener:
             self.listener.close()
         if self.helper:

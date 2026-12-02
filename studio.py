@@ -242,7 +242,7 @@ def public_answer(prompt, bio, facts, owner=False):
     from urllib.request import Request, urlopen
     context = json.dumps(dict(bio=bio, tonight=facts), ensure_ascii=False)
     try:
-        instruction = ("You are Odette speaking privately with the streamer. Answer naturally in one or two short sentences. You can help discuss a stream. You cannot claim to have run any action or seen the screen."
+        instruction = ("You are Odette answering the streamer in public Twitch chat. Answer naturally in one or two short sentences. You can help discuss a stream. You cannot claim to have run any action or seen the screen."
                        if owner else "You are Odette in Twitch text chat. Answer warmly in one or two short sentences. Use only the supplied public channel information for channel-specific facts. Admit missing details. You cannot perform actions.")
         body = dict(model="qwen3:4b-instruct", stream=False, options={"num_predict": 75},
                     messages=[dict(role="system", content=instruction + " Write plain text, without Markdown formatting. Public channel information: " + context),
