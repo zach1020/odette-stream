@@ -45,7 +45,7 @@ jobs:
           app="dist/Odette Stream.app"
           codesign --verify --deep --strict "$app"
           test "$(/usr/libexec/PlistBuddy -c 'Print :OdetteBuildCommit' "$app/Contents/Info.plist")" = "$GITHUB_SHA"
-          "$app/Contents/MacOS/Odette Stream" --self-test
+          SSL_CERT_FILE=/dev/null SSL_CERT_DIR=/var/empty "$app/Contents/MacOS/Odette Stream" --self-test --check-network
           ditto -c -k --keepParent "$app" Odette-Stream-arm64.zip
       - name: Publish this commit
         env:

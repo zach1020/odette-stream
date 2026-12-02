@@ -1,6 +1,10 @@
 from multiprocessing import freeze_support
 if __name__ == "__main__":
     freeze_support()
+    # GitHub's Python distribution embeds CA paths belonging to the build host.
+    # Use the Mac's trusted certificates for both Twitch HTTPS and WebSockets.
+    import truststore
+    truststore.inject_into_ssl()
 import os
 import subprocess
 import sys
@@ -667,6 +671,15 @@ def self_test():
 if __name__=="__main__":
     if "--self-test" in sys.argv:
         self_test()
+        if "--check-network" in sys.argv:
+            from urllib.error import HTTPError
+            from urllib.request import urlopen
+            try:
+                urlopen("https://id.twitch.tv/oauth2/validate", timeout=12).close()
+            except HTTPError as error:
+                if error.code != 401:
+                    raise
+            print("Twitch HTTPS certificate verified.", flush=True)
         sys.exit(0)
     app=QApplication(sys.argv)
     app.setApplicationName("Odette Stream")
