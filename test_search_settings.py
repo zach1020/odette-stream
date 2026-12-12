@@ -6,7 +6,7 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 from studio import Desk
-from web_search import results, search_reply
+from web_search import decide_web_search, detect_news_intent, results, search_reply, smart_search_reply
 
 HIT = dict(title="Capybara habitat", excerpt="Capybaras live near water.", url="https://example.com/capybara")
 
@@ -36,3 +36,46 @@ class SearchFilter(TestCase):
         with patch("web_search.local_json", return_value={"allowed":"maybe"}), patch("web_search.results") as search:
             self.assertIn("unavailable", search_reply("search for capybaras"))
             search.assert_not_called()
+
+    def test_smart_news_and_auto_web_search_routing(self):
+        self.assertEqual(detect_news_intent("What's in the news?"), (True, ""))
+        self.assertEqual(detect_news_intent("What's the news of the day?"), (True, ""))
+        self.assertEqual(detect_news_intent("What's the latest news on Nintendo?"), (True, "Nintendo"))
+        self.assertEqual(detect_news_intent("Hello Odette!"), (False, ""))
+
+        # Greetings & identity skip the LLM router completely
+        with patch("web_search.local_json") as model:
+            self.assertEqual(decide_web_search("Hey, how are you?"), (None, ""))
+            self.assertEqual(decide_web_search("What is your name?"), (None, ""))
+            model.assert_not_called()
+
+        # Natural news query fetches news and filters out graphic violence when PG-13 is on
+        fake_news = [
+            dict(title="Shooter kills 2 in incident", excerpt="...", publisher="NewsA", url="https://a.example"),
+            dict(title="Senate passes funding bill", excerpt="...", publisher="Reuters", url="https://reuters.com"),
+        ]
+        with patch("web_search.news_results", return_value=fake_news), patch("web_search.local_json") as model:
+            model.side_effect = [
+                {"answer": "The Senate passed a funding bill today.", "sources": ["Reuters"]},
+                {"allowed": True},
+            ]
+            ans = smart_search_reply("What's in the news?", pg13=True, include_url=False)
+            self.assertIn("Senate passed a funding bill", ans)
+            self.assertIn("Reuters", ans)
+            # First LLM call (summarizer) should NOT have received the filtered violent headline
+            summarizer_headlines = model.call_args_list[0].args[1]["headlines"]
+            self.assertEqual(len(summarizer_headlines), 1)
+            self.assertEqual(summarizer_headlines[0]["publisher"], "Reuters")
+
+        # Natural factual question routed to web search via Desk.command
+        with TemporaryDirectory() as temp, patch("web_search.results", return_value=[HIT]) as web, patch("web_search.local_json") as model:
+            model.side_effect = [
+                {"search": True, "kind": "web", "query": "capybara habitat"},
+                {"allowed": True},
+                {"answer": "Capybaras live near water.", "source": 0},
+                {"allowed": True},
+            ]
+            desk = Desk(Path(temp))
+            ans = desk.command("Where do capybaras live?")
+            self.assertIn("Capybaras live near water.", ans)
+            web.assert_called_once_with("capybara habitat", True)

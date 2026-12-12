@@ -19,6 +19,41 @@ API = "https://api.twitch.tv/helix/"
 SCOPES = {"channel": "user:read:chat user:write:chat clips:edit", "bot": "user:read:chat user:write:chat"}
 
 
+def default_reminder_text(cfg=None, mention="Odette"):
+    """Build an informative default Twitch chat reminder explaining what Odette is and how to use her."""
+    cfg = cfg or {}
+    handle = f"@{mention}"
+    extras = []
+    if cfg.get("viewer_questions", True):
+        extras.append("!ask to queue a question for the streamer")
+    if cfg.get("viewer_memory", True):
+        extras.append("!rememberme so I remember our chats (!forgetme anytime)")
+    if cfg.get("viewer_clips", False):
+        extras.append("!clip to save a replay")
+    extras.append("!odette for all commands")
+    if len(extras) > 1:
+        cmds = ", ".join(extras[:-1]) + ", or " + extras[-1]
+    else:
+        cmds = extras[0]
+    return (
+        f"Hi! I'm Odette, this stream's AI co-host. "
+        f"Tag {handle} to chat, ask about tonight's stream, or look things up ({handle} search ...). "
+        f"Use {cmds}."
+    )
+
+
+def format_reminder(cfg, mention="Odette", single=False):
+    """Render either the streamer's custom reminder (with {mention} substitution) or the default."""
+    custom = " ".join(str((cfg or {}).get("reminder_text", "")).split())
+    if custom:
+        text = custom.replace("{mention}", mention)
+    else:
+        text = default_reminder_text(cfg, mention=mention)
+    if single and not text.casefold().startswith("odette:"):
+        text = "Odette: " + text
+    return text[:480]
+
+
 def request(url, data=None, headers=None, form=False):
     headers = dict(headers or {})
     if data is not None:
@@ -29,9 +64,10 @@ def request(url, data=None, headers=None, form=False):
 
 
 class Twitch:
-    def __init__(self, desk, report):
+    def __init__(self, desk, report, on_chat=None):
         self.desk = desk
         self.report = report
+        self.on_chat = on_chat
         self.path = desk.dir / "twitch.json"
         self.tokens = read(self.path, {})
         self.lock = threading.RLock()
@@ -40,6 +76,7 @@ class Twitch:
         self.connected = threading.Event()
         self.outbox = ThreadPoolExecutor(max_workers=1, thread_name_prefix="odette-chat")
         self.delivery_issue = ""
+        self.connection_issue = ""
         self.reminder_clock = time.monotonic()
 
     @property
@@ -186,9 +223,7 @@ class Twitch:
         if self.stop.is_set() or not self.connected.is_set() or not self.desk.cfg.get("chat_reminders", True):
             return
         mention = "Odette" if role == "channel" else self.tokens[role]["login"]
-        text = f"I'm here in chat! Type @{mention} followed by a question and I’ll reply here. Try asking about the channel."
-        if role == "channel":
-            text = "Odette: " + text
+        text = format_reminder(self.desk.cfg, mention=mention, single=(role == "channel"))
         # Space attempts even if Twitch accepts the post but the response is lost.
         self.reminder_clock = now
         result = request(API + "chat/messages", dict(broadcaster_id=channel,
@@ -218,8 +253,21 @@ class Twitch:
                 except queue.Empty:
                     continue
                 try:
-                    answer = self.desk.chat(event["chatter_user_name"], event["message"]["text"], mention)
-                    self.post_reply(answer, event["message_id"], role)
+                    chatter = event["chatter_user_name"]
+                    incoming = event["message"]["text"]
+                    answer = self.desk.chat(
+                        chatter,
+                        incoming,
+                        mention,
+                        user_id=event.get("chatter_user_id"),
+                    )
+                    if answer:
+                        if self.on_chat:
+                            try:
+                                self.on_chat(chatter, incoming, answer)
+                            except Exception:
+                                pass
+                        self.post_reply(answer, event["message_id"], role)
                 except Exception as exc:
                     self.report("Chat reply failed. Check the Twitch connection.")
         threading.Thread(target=respond, daemon=True).start()
@@ -241,12 +289,16 @@ class Twitch:
                         validated = time.monotonic()
                     kind, payload = data["metadata"]["message_type"], data["payload"]
                     if kind == "session_welcome":
+                        keepalive = payload.get("session", {}).get("keepalive_timeout_seconds")
+                        if isinstance(keepalive, (int, float)) and keepalive > 0 and hasattr(ws, "settimeout"):
+                            ws.settimeout(max(20, keepalive + 15))
                         if not resume:
                             request(API+"eventsub/subscriptions", dict(type="channel.chat.message", version="1",
                                 condition=dict(broadcaster_user_id=channel, user_id=bot),
                                 transport=dict(method="websocket", session_id=payload["session"]["id"])), self.headers(role))
                         resume = False
                         delay = 2
+                        self.connection_issue = ""
                         self.connected.set()
                         self.report("Chat connected · mention @" + mention)
                     elif kind == "session_reconnect":
@@ -265,12 +317,14 @@ class Twitch:
                         seen[mid] = True
                         if len(seen) > 1000:
                             seen.popitem(last=False)
-                        if msg.startswith("!") or "@"+mention.lower() in msg:
+                        if msg.startswith("!") or "@" + mention.lower() in msg or "@odette" in msg:
                             if not inbox.full():
                                 inbox.put(e)
             except Exception as exc:
                 self.connected.clear()
-                self.report("Reconnecting to Twitch chat…")
+                detail = str(exc).strip().splitlines()[0][:120] if str(exc).strip() else type(exc).__name__
+                self.connection_issue = detail
+                self.report(f"Reconnecting to Twitch chat… ({detail})")
                 url, resume = "wss://eventsub.wss.twitch.tv/ws", False
                 self.stop.wait(delay)
                 delay = min(60, delay*2)

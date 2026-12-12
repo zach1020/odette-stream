@@ -215,6 +215,40 @@ class ReminderTests(TestCase):
                 chat.reminder_tick()
                 api.assert_not_called()
 
+    def test_default_and_custom_reminder_messages(self):
+        from twitch import Twitch, default_reminder_text, format_reminder
+        default_msg = default_reminder_text({}, mention="Odette")
+        self.assertIn("AI co-host", default_msg)
+        self.assertIn("@Odette", default_msg)
+        self.assertIn("!ask", default_msg)
+        self.assertIn("!rememberme", default_msg)
+        self.assertIn("!odette", default_msg)
+        self.assertNotIn("!clip", default_msg)
+
+        with_clips = default_reminder_text({"viewer_clips": True, "viewer_memory": False}, mention="OdetteBot")
+        self.assertIn("@OdetteBot", with_clips)
+        self.assertIn("!clip", with_clips)
+        self.assertNotIn("!rememberme", with_clips)
+
+        custom_msg = format_reminder({"reminder_text": "Say hi to @{mention}, our swan AI!"}, mention="OdetteLive", single=False)
+        self.assertEqual(custom_msg, "Say hi to @OdetteLive, our swan AI!")
+
+        custom_single = format_reminder({"reminder_text": "Ask @{mention} anything about tonight's build!"}, mention="Odette", single=True)
+        self.assertEqual(custom_single, "Odette: Ask @Odette anything about tonight's build!")
+
+        with TemporaryDirectory() as td:
+            desk = Desk(Path(td))
+            desk.settings(reminder_text="Custom intro: tag @{mention} for help!")
+            chat = Twitch(desk, lambda _: None)
+            chat.tokens = {"channel": {"id": "channel"}}
+            chat.connected.set()
+            chat.reminder_clock = 0
+            live = [{"started_at": "1970-01-01T00:00:00Z"}]
+            with patch.object(chat, "headers", return_value={}), patch("twitch.request") as api, patch("twitch.time.monotonic", return_value=2000):
+                api.side_effect = [{"data": live}, {"data": [{"is_sent": True}]}]
+                chat.reminder_tick()
+                self.assertEqual(api.call_args.args[1]["message"], "Odette: Custom intro: tag @Odette for help!")
+
 
 class StreamControlsTests(TestCase):
     def test_emoji_removed_only_for_speech(self):
