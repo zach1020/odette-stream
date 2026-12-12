@@ -30,7 +30,7 @@ def normalize_for_stt(samples):
     if len(audio) == 0:
         return audio
     peak = float(np.max(np.abs(audio)))
-    if 0.002 < peak < 0.25:
+    if 0.003 < peak < 0.25:
         gain = min(12.0, 0.35 / peak)
         audio = np.clip(audio * gain, -1.0, 1.0)
     return audio
@@ -114,8 +114,24 @@ class Voice:
                 except Exception:
                     self.stt = WhisperModel("small", device="cpu", compute_type="int8", cpu_threads=3, local_files_only=False)
         audio = normalize_for_stt(samples)
-        parts, _ = self.stt.transcribe(audio, language="en", beam_size=1, initial_prompt="Odette. Hey, Odette.", condition_on_previous_text=False)
-        return " ".join(s.text.strip() for s in parts).strip()
+        parts, _ = self.stt.transcribe(
+            audio,
+            language="en",
+            beam_size=1,
+            temperature=0.0,
+            vad_filter=True,
+            vad_parameters=dict(threshold=0.25, min_speech_duration_ms=80, speech_pad_ms=400),
+            max_new_tokens=96,
+            no_speech_threshold=0.6,
+            initial_prompt="Odette. Hey, Odette.",
+            condition_on_previous_text=False,
+            without_timestamps=True,
+        )
+        return " ".join(
+            s.text.strip()
+            for s in parts
+            if getattr(s, "no_speech_prob", 0.0) <= 0.65
+        ).strip()
 
     def render(self, text):
         from kokoro_onnx import Kokoro

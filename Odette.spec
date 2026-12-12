@@ -11,6 +11,8 @@ subprocess.run([sys.executable, str(base/"scripts/third_party_notices.py"), str(
 snapshot = Path(os.getenv("ODETTE_WHISPER", voices / "whisper"))
 kokoro_model = "kokoro-v1.0.onnx" if (voices / "kokoro-v1.0.onnx").is_file() else "kokoro-v1.0.int8.onnx"
 datas = [(str(base/"Odette.png"),"."), (str(base/"notices"),"notices"), (str(notices),"notices/packages")] + [(str(voices / n),"models") for n in (kokoro_model,"voices-v1.0.bin")]
+if (base / "fonts").is_dir():
+    datas += [(str(f), "fonts") for f in sorted((base / "fonts").glob("*.ttf"))]
 # Cache snapshot entries are symlinks; preserve their public model filenames.
 datas += [(str(snapshot / n),"models/whisper") for n in ("config.json","model.bin","vocabulary.txt","tokenizer.json")]
 for pkg in ("kokoro_onnx","espeakng_loader","phonemizer","language_tags","faster_whisper","emoji"):

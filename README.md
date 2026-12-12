@@ -37,7 +37,7 @@ Answers to viewer mentions use only the saved channel bio, tonight’s notes, th
 
 ## Session notes
 
-Say **Remember for tonight, we're building a Game Boy emulator**. Test **@Odette what are we building?** in Rehearsal. Odette clears tonight’s questions and notes when she observes the OBS broadcast end. **End session** also clears them after an offline rehearsal. Spoken streamer commands, wake acknowledgments, Studio buttons, and Rehearsal stay local—Odette only posts to Twitch chat when replying to a Twitch chat message. The speech toggle controls local playback. The chat indicator shows the channel connection and any delivery issue. Rehearsal works locally when Twitch is unpaired. Streamer commands and viewer text have separate handlers. The Twitch transport has no speech interface.
+Say **Remember for tonight, we're building a Game Boy emulator**. Test **@Odette what are we building?** in Rehearsal. Odette clears tonight’s questions and notes when she observes the OBS broadcast end. **End session** also clears them after an offline rehearsal. Spoken streamer commands, wake acknowledgments, Studio buttons, and Rehearsal stay local—Odette only posts to Twitch chat when replying to a Twitch chat message. **Studio → Speak streamer replies** and **Speak Twitch chat replies** (both on by default, and also toggleable from the Swan menu bar) independently control whether Odette speaks streamer answers and Twitch chat answers out loud. The chat indicator shows the channel connection and any delivery issue. Rehearsal works locally when Twitch is unpaired. Streamer commands and viewer text have separate handlers.
 
 ## Update the Mac app
 

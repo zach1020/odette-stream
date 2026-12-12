@@ -13,10 +13,16 @@ from local_llm import chat_completion
 from voice import resample_audio
 
 NAME = re.compile(
-    r"\b(?:(?:hey|hi|okay|ok|yo)[\s,.!–—-]+)?(?:odette|o['’]dette|oh\s+debt|oh\s+dette|odet|odett|audette|adette)\b",
+    r"\b(?:(?:hey|hi|okay|ok|yo|oh)[\s,.!–—-]+)?(?:odette|o['’]dette|oh\s+debt|oh\s+dette|odet|odett|audette|adette|odetta|oded)\b|"
+    r"\b(?:hey|hi|okay|ok|yo)[\s,.!–—-]+a\s+debt\b",
     re.I,
 )
-DIRECT_PREFIX = re.compile(r"^(?:hey|hi|okay|ok|yo|excuse\s+me)\b", re.I)
+DIRECT_PREFIX = re.compile(r"^(?:hey|hi|okay|ok|yo|oh|excuse\s+me)\b", re.I)
+LEAD_IN_FILLER = re.compile(r"^(?:um+|uh+|so|well|wait|excuse\s+me|alright|all\s+right)[\s,.!–—-]*$", re.I)
+DIRECT_QUESTION_AFTER = re.compile(
+    r"^(?:can|could|would|will|do|did|have)\s+you\b",
+    re.I,
+)
 POSSESSIVE = re.compile(r"^['’]s\b", re.I)
 ABOUT_BEFORE = re.compile(
     r"\b(?:about|for|on|with|of|from|to|like|make|making|give|giving|let|letting|allow|allowing|"
@@ -87,26 +93,38 @@ def classify_address(text, match, smart=True, classifier=None):
     if POSSESSIVE.match(after_raw):
         return False
 
-    # Explicit greeting right before her name ("Hey Odette", "Okay Odette") at start or after sentence break.
-    if DIRECT_PREFIX.match(matched_text) and (not before_clean or before.rstrip().endswith((".", "!", "?", ";"))):
+    # Explicit greeting right before her name ("Hey Odette", "Okay Odette", "Um, hey Odette", "Oh, Odette").
+    if DIRECT_PREFIX.match(matched_text) and (
+        not before_clean
+        or before.rstrip().endswith((".", "!", "?", ";", ","))
+        or LEAD_IN_FILLER.match(before_clean)
+    ):
         return True
 
-    # Standalone name ("Odette!", "Hey Odette") -> direct wake.
-    if not before_clean and not after:
+    # Standalone name ("Odette!", "Hey Odette", "Um, Odette") -> direct wake.
+    if (not before_clean or LEAD_IN_FILLER.match(before_clean)) and not after:
         return True
 
-    # Clear third-person verb right after her name ("Odette is ...", "Odette should ...", "Odette uses ...").
-    if after and ABOUT_AFTER.match(after):
+    # Direct comma vocative at start ("Odette, is vaping bad?", "Odette, could you check the news?", "Odette, did you hear me?").
+    has_comma_after = after_raw.startswith((",", ":", "!", "?"))
+    if (not before_clean or LEAD_IN_FILLER.match(before_clean)) and after:
+        if KNOWN_DIRECT_COMMANDS.match(after) or DIRECT_QUESTION_AFTER.match(after):
+            return True
+        if has_comma_after and ABOUT_AFTER.match(after):
+            if classifier is not None:
+                return bool(classifier(text))
+            return True
+
+    # Clear third-person verb right after her name WITHOUT vocative comma ("Odette is ...", "Odette should ...", "Odette uses ...").
+    if after and not has_comma_after and ABOUT_AFTER.match(after):
         return False
 
     # Clear third-person lead-in right before her name ("talking about Odette", "want Odette to ...", "fix Odette").
-    if before_clean and ABOUT_BEFORE.search(before_clean):
+    if before_clean and not LEAD_IN_FILLER.match(before_clean) and ABOUT_BEFORE.search(before_clean):
         return False
 
     # Name at start followed by a clear direct command or question.
-    if not before_clean and after:
-        if KNOWN_DIRECT_COMMANDS.match(after):
-            return True
+    if (not before_clean or LEAD_IN_FILLER.match(before_clean)) and after:
         if after_raw.startswith(",") or after.endswith("?"):
             if classifier is not None:
                 return bool(classifier(text))
@@ -142,7 +160,9 @@ class WakeGate:
                 return None
             command = text[match.end():].strip(PUNCT)
             if not command and match.start():
-                command = text[:match.start()].strip(PUNCT)
+                candidate = text[:match.start()].strip(PUNCT)
+                if not LEAD_IN_FILLER.match(candidate):
+                    command = candidate
             if not command:
                 self.until = when + 12
                 return ""
@@ -166,7 +186,7 @@ class Listener:
         self.closed = threading.Event()
         self.manual = threading.Event()
         self.frames = queue.Queue(maxsize=1200)
-        self.utterances = queue.Queue(maxsize=8)
+        self.utterances = queue.Queue(maxsize=2)
         self.stream = None
         self.gate = WakeGate(smart=smart_address, classifier=classifier)
         self._capture_rate = 16000
@@ -250,11 +270,6 @@ class Listener:
 
     def _reopen_stream(self):
         self._close_stream()
-        try:
-            sd._terminate()
-            sd._initialize()
-        except Exception:
-            pass
         with self._stream_lock:
             if self.closed.is_set():
                 return False
@@ -277,7 +292,7 @@ class Listener:
                 stamp, audio = self.utterances.get(timeout=0.3)
             except queue.Empty:
                 continue
-            if self.closed.is_set() or self.manual.is_set():
+            if self.closed.is_set() or self.manual.is_set() or time.monotonic() - stamp > 8.0:
                 continue
             try:
                 text = self.voice.hear(audio)
@@ -340,7 +355,7 @@ class Listener:
                 continue
             samples = np.frombuffer(frame, np.int16)
             rms = float(np.sqrt(np.mean(samples.astype(np.float32) ** 2))) / 32768.0
-            active = vad.is_speech(frame, 16000) or rms >= 0.008
+            active = (vad.is_speech(frame, 16000) and rms >= 0.0015) or rms >= 0.02
             if not speech:
                 prior.append(frame)
                 if not active:
@@ -351,11 +366,11 @@ class Listener:
                 speech.append(frame)
             voiced += int(active)
             silent = 0 if active else silent + 1
-            if silent < 18 and len(speech) < 420:
+            if silent < 15 and len(speech) < 260:
                 continue
             audio = np.frombuffer(b"".join(speech), np.int16).astype(np.float32) / 32768.0
             speech.clear()
-            enough = voiced >= 4
+            enough = voiced >= 3
             silent = voiced = 0
             if not enough:
                 continue

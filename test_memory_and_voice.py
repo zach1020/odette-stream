@@ -229,6 +229,11 @@ class SmartAddressAndVaultTests(TestCase):
         self.assertEqual(gate.accept("Odette!", 13), "")
         self.assertEqual(gate.accept("I'm back, Odette.", 14), "I'm back")
         self.assertEqual(gate.accept("Odette, save to your vault that we use Kokoro.", 15), "save to your vault that we use Kokoro")
+        self.assertEqual(gate.accept("Um, hey Odette", 16), "")
+        self.assertEqual(gate.accept("Oh, Odette, what's in the news?", 17), "what's in the news")
+        self.assertEqual(gate.accept("Odette, could you check the news?", 18), "could you check the news")
+        self.assertEqual(gate.accept("Odette, did you hear me?", 19), "did you hear me")
+        self.assertEqual(gate.accept("Odette, is vaping bad for you?", 20), "is vaping bad for you")
 
     def test_ambiguous_mention_uses_smart_classifier(self):
         called = []

@@ -39,6 +39,21 @@ class ReplyRouting(TestCase):
         Window.hear_odette(window)
         window.twitch.post_reply.assert_not_called()
 
+    def test_twitch_chat_replies_vocalized_when_toggle_on_and_unmuted(self):
+        for speak_chat, muted, expected in [
+            (True, False, True),
+            (False, False, False),
+            (True, True, False),
+        ]:
+            window = self.window()
+            window.muted = muted
+            window.speak_chat.isChecked.return_value = speak_chat
+            Window.on_twitch_chat(window, "Maya", "@Odette hi!", "Hello Maya!")
+            if expected:
+                window.speak_chat_reply.assert_called_once_with("Hello Maya!")
+            else:
+                window.speak_chat_reply.assert_not_called()
+
     def test_paired_sends_in_order_even_while_receiver_reconnects(self):
         with TemporaryDirectory() as temp:
             chat = Twitch(Desk(Path(temp)), Mock())
